@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart' as camera;
+import 'package:flutter/foundation.dart' show Uint8List, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -60,6 +61,9 @@ class _ExpiryNotificationService {
   bool _initialized = false;
 
   Future<void> initialize() async {
+    // Local notifications and the device timezone lookup have no web
+    // implementation; on web the browser reports "UTC", which crashed here.
+    if (kIsWeb) return;
     tz_data.initializeTimeZones();
     final localTimezone = await FlutterTimezone.getLocalTimezone();
     tz.setLocalLocation(tz.getLocation(localTimezone.identifier));
@@ -190,6 +194,7 @@ class _FreshoAppState extends State<FreshoApp> {
   String _fridgeName = 'My Fridge';
   String _dietProfile = 'Passe-partout';
   bool _firstProductAdded = true;
+  bool _welcomeDismissed = false;
   late final Future<void> _settingsLoadFuture;
 
   @override
@@ -250,13 +255,11 @@ class _FreshoAppState extends State<FreshoApp> {
     required String profileName,
     required String fridgeName,
     required String dietProfile,
-    String? avatarPath,
+    Uint8List? avatarBytes,
   }) async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      final avatarData = avatarPath == null
-          ? null
-          : base64Encode(await File(avatarPath).readAsBytes());
+      final avatarData = avatarBytes == null ? null : base64Encode(avatarBytes);
       final savedName = await preferences.setString(
         _profileNameKey,
         profileName,
@@ -487,6 +490,11 @@ class _FreshoAppState extends State<FreshoApp> {
       home: FutureBuilder<void>(
         future: _settingsLoadFuture,
         builder: (context, snapshot) {
+          if (!_welcomeDismissed) {
+            return _FreshoWelcomeScreen(
+              onStart: () => setState(() => _welcomeDismissed = true),
+            );
+          }
           if (snapshot.connectionState != ConnectionState.done) {
             return const _FreshoStartupScreen();
           }
@@ -533,12 +541,83 @@ class _FreshoStartupScreen extends StatelessWidget {
   }
 }
 
+class _FreshoWelcomeScreen extends StatelessWidget {
+  static const _green = Color(0xFF348A45);
+  final VoidCallback onStart;
+
+  const _FreshoWelcomeScreen({required this.onStart});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _green,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 36, 28, 28),
+          child: Column(
+            children: [
+              const Spacer(),
+              const Image(
+                image: AssetImage('logo/Fresh App Harvest Logo.png'),
+                width: 250,
+                height: 250,
+                fit: BoxFit.contain,
+                semanticLabel: 'Logo Fresho',
+              ),
+              const SizedBox(height: 32),
+              Text(
+                'Ton frigo,\nanti gaspi',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                  color: Colors.white,
+                  fontSize: 36,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Garde tes produits frais et savoure-les au bon moment.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Color(0xFFE7F5E9),
+                  fontSize: 16,
+                  height: 1.5,
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                height: 58,
+                child: FilledButton(
+                  key: const ValueKey('fresho-onboarding-start'),
+                  onPressed: onStart,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: _green,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  child: const Text(
+                    'Commencer',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FreshoOnboardingScreen extends StatefulWidget {
   final Future<bool> Function({
     required String profileName,
     required String fridgeName,
     required String dietProfile,
-    String? avatarPath,
+    Uint8List? avatarBytes,
   })
   onComplete;
 
@@ -584,10 +663,9 @@ class _FreshoOnboardingScreenState extends State<_FreshoOnboardingScreen> {
     text: _fridgeSuggestions.first,
   );
   final ImagePicker _imagePicker = ImagePicker();
-  XFile? _avatar;
+  Uint8List? _avatarBytes;
   int _currentPage = 0;
   String _dietProfile = 'Passe-partout';
-  bool _showTutorial = false;
   bool _isCompleting = false;
 
   @override
@@ -598,10 +676,6 @@ class _FreshoOnboardingScreenState extends State<_FreshoOnboardingScreen> {
     super.dispose();
   }
 
-  void _startTutorial() {
-    setState(() => _showTutorial = true);
-  }
-
   Future<void> _finishOnboarding() async {
     if (_isCompleting) return;
     setState(() => _isCompleting = true);
@@ -609,7 +683,7 @@ class _FreshoOnboardingScreenState extends State<_FreshoOnboardingScreen> {
       profileName: _profileNameController.text.trim(),
       fridgeName: _fridgeNameController.text.trim(),
       dietProfile: _dietProfile,
-      avatarPath: _avatar?.path,
+      avatarBytes: _avatarBytes,
     );
     if (mounted) setState(() => _isCompleting = !completed);
   }
@@ -670,7 +744,9 @@ class _FreshoOnboardingScreenState extends State<_FreshoOnboardingScreen> {
         maxHeight: 512,
         imageQuality: 85,
       );
-      if (mounted && image != null) setState(() => _avatar = image);
+      if (image == null) return;
+      final bytes = await image.readAsBytes();
+      if (mounted) setState(() => _avatarBytes = bytes);
     } on PlatformException catch (error) {
       if (!mounted) return;
       _showStepError(
@@ -686,76 +762,6 @@ class _FreshoOnboardingScreenState extends State<_FreshoOnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_showTutorial) {
-      return _buildWelcome(context);
-    }
-    return _buildTutorial(context);
-  }
-
-  Widget _buildWelcome(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _green,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 36, 28, 28),
-          child: Column(
-            children: [
-              const Spacer(),
-              const Image(
-                image: AssetImage('logo/Fresh App Harvest Logo.png'),
-                width: 250,
-                height: 250,
-                fit: BoxFit.contain,
-                semanticLabel: 'Logo Fresho',
-              ),
-              const SizedBox(height: 32),
-              Text(
-                'Ton frigo,\nsans gaspillage',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  color: Colors.white,
-                  fontSize: 36,
-                  height: 1.15,
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Garde tes produits frais et savoure-les au bon moment.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Color(0xFFE7F5E9),
-                  fontSize: 16,
-                  height: 1.5,
-                ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                height: 58,
-                child: FilledButton(
-                  key: const ValueKey('fresho-onboarding-start'),
-                  onPressed: _startTutorial,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: _green,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: const Text(
-                    'Commencer',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTutorial(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAF7),
       body: SafeArea(
@@ -930,10 +936,10 @@ class _FreshoOnboardingScreenState extends State<_FreshoOnboardingScreen> {
                   key: const ValueKey('fresho-onboarding-avatar'),
                   radius: 48,
                   backgroundColor: const Color(0xFFE9F4EB),
-                  backgroundImage: _avatar == null
+                  backgroundImage: _avatarBytes == null
                       ? null
-                      : FileImage(File(_avatar!.path)),
-                  child: _avatar == null
+                      : MemoryImage(_avatarBytes!),
+                  child: _avatarBytes == null
                       ? const Icon(
                           Icons.add_a_photo_outlined,
                           color: _green,
@@ -1355,6 +1361,15 @@ Widget _productImageContent({
     child: Text(icon, style: TextStyle(fontSize: size * 0.52)),
   );
 
+  if (imagePath != null && kIsWeb) {
+    return Image.network(
+      imagePath,
+      fit: BoxFit.cover,
+      width: width ?? size,
+      height: height ?? size,
+      errorBuilder: (_, _, _) => fallback(),
+    );
+  }
   if (imagePath != null) {
     return Image.file(
       File(imagePath),
@@ -3359,12 +3374,19 @@ class _ScannerPanelState extends State<_ScannerPanel> {
                       )
                     : ClipRRect(
                         borderRadius: BorderRadius.circular(20),
-                        child: Image.file(
-                          File(_image!.path),
-                          fit: BoxFit.cover,
-                          width: 72,
-                          height: 72,
-                        ),
+                        child: kIsWeb
+                            ? Image.network(
+                                _image!.path,
+                                fit: BoxFit.cover,
+                                width: 72,
+                                height: 72,
+                              )
+                            : Image.file(
+                                File(_image!.path),
+                                fit: BoxFit.cover,
+                                width: 72,
+                                height: 72,
+                              ),
                       ),
               ),
               const SizedBox(width: 14),
@@ -3555,7 +3577,7 @@ class _ManualProductFormState extends State<_ManualProductForm> {
   }
 
   Future<void> _scanExpirationDate() async {
-    if (!Platform.isAndroid && !Platform.isIOS) {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -6170,6 +6192,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           color: Color(0xFF348A45),
                                           size: 40,
                                         )
+                                : kIsWeb
+                                ? Image.network(
+                                    _profilePhoto!.path,
+                                    fit: BoxFit.cover,
+                                  )
                                 : Image.file(
                                     File(_profilePhoto!.path),
                                     fit: BoxFit.cover,
