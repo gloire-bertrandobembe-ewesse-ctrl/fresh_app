@@ -217,8 +217,7 @@ class _FreshoAppState extends State<FreshoApp> {
           orElse: () => FreshoLanguage.french,
         );
         _notificationsEnabled = preferences.getBool(_notificationsKey) ?? true;
-        _onboardingCompleted =
-            preferences.getBool(_onboardingCompletedKey) ?? false;
+        _onboardingCompleted = false;
         _profileName = preferences.getString(_profileNameKey) ?? '';
         _profileAvatarData = preferences.getString(_profileAvatarKey);
         _fridgeName = preferences.getString(_fridgeNameKey) ?? 'My Fridge';
