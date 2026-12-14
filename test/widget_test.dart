@@ -95,7 +95,7 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).title,
       'Fresh App',
     );
-    expect(find.text('Ton frigo,\nsans gaspillage'), findsOneWidget);
+    expect(find.text('Ton frigo,\nanti gaspi'), findsOneWidget);
     expect(find.text('Commencer'), findsOneWidget);
     expect(find.byType(FreshoBottomBar), findsNothing);
 
@@ -183,10 +183,15 @@ void main() {
     );
     expect(find.byType(FreshoBottomBar), findsOneWidget);
 
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const FreshoApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Ton frigo,\nanti gaspi'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fresho-onboarding-start')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Alex'), findsOneWidget);
     expect(find.text('Commencer'), findsNothing);
+    expect(find.text('Scanne tes produits'), findsNothing);
   });
 
   testWidgets('onboarding slides can be skipped', (tester) async {
@@ -234,7 +239,10 @@ void main() {
       isTrue,
     );
 
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const FreshoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fresho-onboarding-start')));
     await tester.pumpAndSettle();
     expect(find.text('Enregistrons ton premier produit'), findsOneWidget);
     expect(
@@ -310,6 +318,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const FreshoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fresho-onboarding-start')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Profil'));

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,7 +18,8 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Fresh App">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Fresh App : ton frigo, sans gaspillage. Garde tes produits frais et savoure-les au bon moment.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -29,19 +30,76 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <meta name="theme-color" content="#E8F5E4">
+  <meta name="theme-color" content="#348A45">
   <title>Fresh App</title>
   <link rel="manifest" href="manifest.json">
+
+  <!--
+    Flutter paints nothing until main.dart.js and CanvasKit have downloaded,
+    which left a blank white page for several seconds in production. This
+    splash matches the in-app welcome screen and is removed on the first frame.
+  -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #348A45; }
+    #fresh-splash {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 24px;
+      background: #348A45; color: #E7F5E9;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      text-align: center; padding: 24px; box-sizing: border-box;
+      transition: opacity 240ms ease-out;
+    }
+    #fresh-splash img { width: 160px; height: 160px; border-radius: 36px; }
+    #fresh-splash .bar {
+      width: 120px; height: 4px; border-radius: 4px; overflow: hidden;
+      background: rgba(231, 245, 233, 0.3);
+    }
+    #fresh-splash .bar::after {
+      content: ""; display: block; width: 40%; height: 100%;
+      background: #FFFFFF; border-radius: 4px;
+      animation: fresh-load 1.1s ease-in-out infinite;
+    }
+    #fresh-splash p { margin: 0; font-size: 16px; line-height: 1.5; max-width: 320px; }
+    #fresh-splash button {
+      border: 0; border-radius: 14px; padding: 12px 24px; font-size: 16px;
+      font-weight: 700; background: #FFFFFF; color: #348A45; cursor: pointer;
+    }
+    #fresh-splash [hidden] { display: none; }
+    @keyframes fresh-load {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(250%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #fresh-splash .bar::after { animation: none; width: 100%; }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <div id="fresh-splash" role="status" aria-live="polite">
+    <img src="icons/Icon-192.png" alt="Fresh App" width="160" height="160">
+    <div class="bar" id="fresh-splash-bar" aria-hidden="true"></div>
+    <p id="fresh-splash-label">Chargement de Fresh App…</p>
+    <button id="fresh-splash-retry" type="button" hidden>Recharger</button>
+  </div>
+  <script>
+    (function () {
+      var splash = document.getElementById('fresh-splash');
+      var stuckTimer = setTimeout(function () {
+        if (!splash) return;
+        document.getElementById('fresh-splash-bar').hidden = true;
+        document.getElementById('fresh-splash-label').textContent =
+          'Le chargement prend plus de temps que prévu. Vérifie ta connexion puis recharge la page.';
+        var retry = document.getElementById('fresh-splash-retry');
+        retry.hidden = false;
+        retry.onclick = function () { window.location.reload(); };
+      }, 20000);
+      window.addEventListener('flutter-first-frame', function () {
+        clearTimeout(stuckTimer);
+        splash.style.opacity = '0';
+        setTimeout(function () { splash.remove(); splash = null; }, 260);
+      });
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
